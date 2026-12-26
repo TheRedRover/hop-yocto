@@ -26,6 +26,7 @@ repos:
     layers:
       meta-oe:
       meta-python:
+      meta-networking:
 
   meta-raspberrypi:
     url: https://git.yoctoproject.org/meta-raspberrypi
