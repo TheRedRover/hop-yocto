@@ -22,5 +22,15 @@ EXTRA_OECMAKE = "-DBUILD_TESTING=OFF"
 
 SYSTEMD_SERVICE:${PN} = "hopd.service"
 
-# hopd talks to both over D-Bus and exits if either is missing.
-RDEPENDS:${PN} = "bluez5 networkmanager"
+# hopd talks to both over D-Bus and exits if either is missing. The networkmanager package
+# itself is empty and only recommends its plugins, so name the daemon and the Wi-Fi plugin.
+RDEPENDS:${PN} = "bluez5 networkmanager-daemon networkmanager-wifi"
+
+SRC_URI:append:rpi = " file://hciuart.conf"
+
+do_install:append:rpi() {
+    install -d ${D}${systemd_system_unitdir}/hopd.service.d
+    install -m 0644 ${WORKDIR}/hciuart.conf ${D}${systemd_system_unitdir}/hopd.service.d/
+}
+
+FILES:${PN}:append:rpi = " ${systemd_system_unitdir}/hopd.service.d"

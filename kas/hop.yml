@@ -3,7 +3,7 @@ header:
 
 machine: raspberrypi3-64
 distro: poky
-target: core-image-minimal
+target: hop-image
 
 repos:
   # This repository, which holds the meta-hop layer.
@@ -37,3 +37,14 @@ local_conf_header:
   hop: |
     # hopd runs as a systemd service and relies on its restart policy.
     INIT_MANAGER = "systemd"
+    # The Wi-Fi firmware of the Raspberry Pi 3 Model B+ ships under this license flag.
+    LICENSE_FLAGS_ACCEPTED += "synaptics-killswitch"
+    # NetworkManager is the only network manager; systemd-networkd would also take eth0.
+    PACKAGECONFIG:remove:pn-systemd = "networkd"
+    # The device is headless and needs only Bluetooth, Wi-Fi and what systemd and the boot
+    # partition rely on. Poky's defaults would also build sound, NFC, 3G, NFS, zeroconf, graphics
+    # and the package tests. The SDK keeps x11 through DISTRO_FEATURES_NATIVESDK.
+    DISTRO_FEATURES = "acl bluetooth ext2 ipv4 ipv6 seccomp usbhost vfat wifi xattr"
+    # NetworkManager's recipe copies GObject introspection data during configure, so that
+    # backfilled feature stays.
+    DISTRO_FEATURES_BACKFILL_CONSIDERED += "pulseaudio"
