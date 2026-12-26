@@ -1,0 +1,30 @@
+header:
+  version: 14
+
+machine: raspberrypi3-64
+distro: poky
+target: core-image-minimal
+
+repos:
+  # This repository, which holds the meta-hop layer.
+  hop-yocto:
+    layers:
+      meta-hop:
+
+  poky:
+    url: https://git.yoctoproject.org/poky
+    branch: scarthgap
+    commit: 682da15addebe9292c26e9d0f3877fd2712fa7b5
+    layers:
+      meta:
+      meta-poky:
+
+  meta-raspberrypi:
+    url: https://git.yoctoproject.org/meta-raspberrypi
+    branch: scarthgap
+    commit: c6ceb2c277d124942ed918c3d1ce3e3667294e22
+
+local_conf_header:
+  hop: |
+    # hopd runs as a systemd service and relies on its restart policy.
+    INIT_MANAGER = "systemd"
