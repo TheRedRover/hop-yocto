@@ -19,6 +19,14 @@ repos:
       meta:
       meta-poky:
 
+  meta-openembedded:
+    url: https://git.openembedded.org/meta-openembedded
+    branch: scarthgap
+    commit: 4cfdccb464215941c86909ed2539908d6e264adb
+    layers:
+      meta-oe:
+      meta-python:
+
   meta-raspberrypi:
     url: https://git.yoctoproject.org/meta-raspberrypi
     branch: scarthgap
