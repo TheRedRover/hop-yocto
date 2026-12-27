@@ -76,7 +76,42 @@ The script offers and accepts only whole disks on USB or an SD slot that hold no
 and it asks you to type the device name before writing. See `scripts/flash-sd --help`.
 
 Put the card into the Raspberry Pi and power it on. `hopd` starts advertising, and the
-configurator can set up Wi-Fi with the inventory file.
+[configurator](#install-the-configurator) can set up Wi-Fi with the inventory file.
+
+## Install the configurator
+
+The configurator runs on the operator's laptop, not on the device, so it is not part of the image
+and this repository does not build it. The hop repository builds it as a Debian package for the
+Ubuntu or Debian release the laptop runs. Build the package on that release, from the hop
+revision that [hopd_git.bb](meta-hop/recipes-connectivity/hop/hopd_git.bb) pins, so that both
+sides speak the same protocol. On Ubuntu 24.04, from the root of this repository:
+
+```sh
+sudo apt install build-essential cmake pkg-config libsystemd-dev libssl-dev python3-venv \
+    qt6-base-dev
+rev=$(sed -n 's/^SRCREV = "\(.*\)"$/\1/p' meta-hop/recipes-connectivity/hop/hopd_git.bb)
+git clone https://github.com/TheRedRover/hop.git ../hop
+cd ../hop
+git checkout "$rev"
+python3 -m venv .local/cddl
+.local/cddl/bin/pip install zcbor==0.9.3
+. .local/cddl/bin/activate
+cmake -S . -B build-deb -DCMAKE_BUILD_TYPE=Release -DHOP_BUILD_DAEMON=OFF \
+    -DHOP_BUILD_LINUX_CONFIGURATOR=ON -DBUILD_TESTING=OFF
+cmake --build build-deb
+(cd build-deb && cpack -G DEB)
+```
+
+This makes `build-deb/hop-configurator_0.1.0_amd64.deb`. Copy it to each operator's laptop that
+runs the same release and install it there:
+
+```sh
+sudo apt install ./hop-configurator_0.1.0_amd64.deb
+```
+
+apt also installs Qt, its SVG plugin and BlueZ. The configurator then appears in the application
+menu as **HOP Configurator**. hop's README describes
+[how to use it](https://github.com/TheRedRover/hop#the-linux-configurator).
 
 ## What the image contains
 
