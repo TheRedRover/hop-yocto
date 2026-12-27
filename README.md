@@ -1,26 +1,127 @@
 # HOP -- Yocto integration
 
-This repository will build a Raspberry Pi 3 Model B+ image for
-Hands-Off Provisioning (HOP). The companion `hop` repository owns the
-application sources and the standalone Ubuntu demonstration.
+This repository builds a Raspberry Pi 3 Model B+ image for Hands-Off Provisioning (HOP). The
+image runs `hopd`, which lets a nearby configurator send Wi-Fi settings over an encrypted
+Bluetooth LE channel and joins the network through NetworkManager. The application sources, the
+protocol and the configurator live in the [hop](https://github.com/TheRedRover/hop) repository.
 
-**Status** -- The [meta-hop layer](meta-hop/conf/layer.conf) targets Yocto 5.0
-(Scarthgap). It contains only the layer configuration. Recipes, the image
-and the kas configuration are still planned.
+The build uses Yocto 5.0 (Scarthgap) and runs inside the kas container, so the host needs no
+Yocto packages and no root access beyond Docker.
+
+## Build the image
+
+You need an x86-64 Linux host with Docker (or Podman), a user that may run containers, and about
+60 GB of free disk. The first build takes a few hours on an eight-core laptop. Later builds reuse
+the shared state cache and take minutes.
+
+1. Get `kas-container` 5.5 into the ignored `.local/bin`:
+
+   ```sh
+   mkdir -p .local/bin
+   curl -fsSL -o .local/bin/kas-container \
+       https://raw.githubusercontent.com/siemens/kas/5.5/kas-container
+   echo "7a8186f18d14ec6bec3f8d5188eba7a60f1ef4b5587af15917527588cc7d738a  .local/bin/kas-container" \
+       | sha256sum -c
+   chmod +x .local/bin/kas-container
+   ```
+
+2. Build from the repository root:
+
+   ```sh
+   .local/bin/kas-container build kas/hop.yml
+   ```
+
+   kas clones the pinned layers next to `meta-hop` and builds in `build/`. The image ends up in
+   `build/tmp/deploy/images/raspberrypi3-64/` as `hop-image-raspberrypi3-64.rootfs.wic.bz2`, a
+   complete SD card with a boot and a root partition.
+
+For BitBake commands, open a shell in the same environment with
+`.local/bin/kas-container shell kas/hop.yml`.
+
+### Development image
+
+The product image has no SSH server and a locked root account. To look at logs on a test
+device, add the debug overlay:
+
+```sh
+.local/bin/kas-container build kas/hop.yml:kas/debug.yml
+```
+
+This image lets root log in without a password, on the console and over SSH. Never ship it. Both
+images are written to the same file name, so rebuild without the overlay before flashing a card
+for real use.
+
+## Flash and provision a card
+
+Every card gets the same image, so the image holds no device ID and no key.
+[scripts/flash-sd](scripts/flash-sd) gives each card its own:
+
+```sh
+scripts/flash-sd
+```
+
+The script asks which card to write, which inventory file to use and whether the card is for a
+new device or for one the inventory already lists. It then writes the image, puts `device-id` and
+a random `psk` into `/etc/hop` on the card, and adds the pair to the inventory, a CSV file that
+the configurator opens. It runs as the user, asks for sudo only to write the card, and never
+prints the key.
+
+Options skip the questions, for example:
+
+```sh
+scripts/flash-sd --device /dev/sdb --inventory ~/hop-inventory.csv --id 3F9A12C4
+```
+
+The script offers and accepts only whole disks on USB or an SD slot that hold no system mount,
+and it asks you to type the device name before writing. See `scripts/flash-sd --help`.
+
+Put the card into the Raspberry Pi and power it on. `hopd` starts advertising, and the
+configurator can set up Wi-Fi with the inventory file.
+
+## What the image contains
+
+The image holds the boot essentials, the kernel modules and radio firmware that the machine
+configuration lists, and `hopd` with what it needs: BlueZ, NetworkManager with its Wi-Fi plugin,
+and wpa_supplicant with WPA3 (SAE). Its root file system takes about 175 MB.
+
+Choices that are not obvious from the recipes:
+
+- **Explicit distro features.** Poky's defaults would also build sound, NFC, 3G, NFS, zeroconf,
+  graphics and package tests. [kas/hop.yml](kas/hop.yml) lists only what a headless Bluetooth
+  and Wi-Fi device needs. GObject introspection data stays, because NetworkManager's recipe uses
+  it while configuring.
+- **NetworkManager only.** systemd-networkd is left out, so no second network manager takes the
+  Ethernet port. dnsmasq is not installed: NetworkManager recommends it for sharing a connection,
+  but installed it would also start its own DNS server on every interface.
+- **Bluetooth start-up order.** The Raspberry Pi's Bluetooth controller sits on a UART, and the
+  adapter appears only after `hciuart.service` has loaded its firmware. On this machine `hopd`
+  starts after it, through a drop-in that the recipe installs. BlueZ powers the adapter on its
+  own.
 
 ## Repository layout
 
 | Path | Purpose |
 | --- | --- |
-| `meta-hop/conf/layer.conf` | Register the local layer with BitBake |
-| `kas/` | Planned machine configuration and pinned revisions of upstream layers |
-| `meta-hop/recipes-core/images/hop-image.bb` | Planned target image |
-| `meta-hop/recipes-connectivity/hop/hopd_git.bb` | Planned recipe for the device components from a pinned revision of `hop` |
+| `kas/hop.yml` | Machine, distribution settings and pinned revisions of the upstream layers |
+| `kas/debug.yml` | Overlay for a development image with root login over SSH |
+| `meta-hop/recipes-core/images/hop-image.bb` | The image |
+| `meta-hop/recipes-connectivity/hop/hopd_git.bb` | `hopd` from a pinned revision of hop |
+| `meta-hop/recipes-devtools/python/python3-zcbor_0.9.3.bb` | The code generator hop uses for its message codec at build time |
+| `scripts/flash-sd` | Writes and provisions an SD card |
 
-Keep the layer and kas configuration together so changes to the image and
-its dependencies can be reviewed and reproduced from one commit. Fetch
-upstream layers through kas and keep build output outside the source tree.
+## In a product
 
-The target image should include BlueZ, NetworkManager, the board firmware
-and the `hopd` systemd service. Build only the daemon and its library for
-the device. Provision unique device secrets separately from the common image.
+This repository stops short of what a product needs:
+
+- **Provisioning.** A factory station would write the ID and key at the end of the line, record
+  them in a fleet backend instead of a CSV file, and print the ID on a label. The configurator
+  would fetch the key from that backend for the ID the operator scans.
+- **Key storage.** The Raspberry Pi 3 has no secure element, so the key is a root-only file.
+  Hardware with a secure element or a TPM would keep the key out of reach even of root.
+- **Updates.** An A/B update system such as RAUC would replace the root file system as a whole
+  and fall back to the previous one if the new one does not boot. `/etc/hop` would then move to a
+  data partition that survives updates.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
