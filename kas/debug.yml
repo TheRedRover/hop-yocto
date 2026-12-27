@@ -1,0 +1,9 @@
+# Overlay for a development image: kas-container build kas/hop.yml:kas/debug.yml
+header:
+  version: 14
+
+local_conf_header:
+  debug: |
+    # Log in as root without a password, locally and over SSH. Never for a product image.
+    EXTRA_IMAGE_FEATURES += "allow-empty-password empty-root-password allow-root-login \
+        ssh-server-dropbear"
