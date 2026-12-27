@@ -1,0 +1,257 @@
+#!/bin/bash
+# Write hop-image to an SD card and give the card its own device ID and key.
+#
+# Every card gets the same image, so the image holds no key. This script plays the part of a
+# factory station: it writes the image, puts a device ID and a random key into /etc/hop on the
+# card and records the pair in the inventory file that the configurator opens.
+#
+# The script runs as the user and asks for sudo only to write the card. It never prints the key.
+
+set -euo pipefail
+
+readonly IMAGE_NAME=hop-image-raspberrypi3-64.rootfs.wic.bz2
+readonly INVENTORY_HEADER=device_id,psk
+
+fail() {
+    echo "flash-sd: $*" >&2
+    exit 1
+}
+
+usage() {
+    cat <<EOF
+Usage: scripts/flash-sd [--device DEVICE] [--inventory FILE] [--id DEVICE_ID]
+
+Write $IMAGE_NAME to an SD card, put a device ID and key into /etc/hop
+on it and record them in the inventory file.
+
+  -d, --device DEVICE     the whole card, such as /dev/sdb or /dev/mmcblk0
+  -i, --inventory FILE    CSV file with the header $INVENTORY_HEADER; created if missing
+  -n, --id DEVICE_ID      give the card this ID; if FILE lists it, reuse its key
+  -h, --help              show this help
+
+The script asks for whatever is missing: it offers the SD cards it finds and the devices that
+FILE lists. Without a terminal, --device and --inventory are required and a missing --id means
+a new device.
+EOF
+}
+
+# Stop instead of waiting for an answer that cannot come.
+need_terminal() {
+    [ -t 0 ] || fail "$1 is missing and there is no terminal to ask; see --help"
+}
+
+# Print why DEVICE must not be overwritten, or nothing if it looks like a card in a reader. This
+# keeps a typo or a wrong menu choice from wiping the laptop's own disk.
+card_problem() {
+    local candidate=$1
+
+    if ! [ -b "$candidate" ]; then
+        echo "is not a block device"
+        return
+    fi
+
+    if [ "$(lsblk -dno TYPE "$candidate")" != disk ]; then
+        echo "is not a whole disk; give the whole card, not a partition"
+        return
+    fi
+
+    case "$candidate:$(lsblk -dno TRAN "$candidate")" in
+        /dev/mmcblk*:* | *:usb) ;;
+        *)
+            echo "is not on USB or an SD slot"
+            return
+            ;;
+    esac
+
+    if grep -qxE '/|/boot|/boot/efi|/home|\[SWAP\]' < <(lsblk -lno MOUNTPOINTS "$candidate"); then
+        echo "holds a system mount"
+    fi
+}
+
+device=
+inventory=
+device_id=
+
+while [ $# -gt 0 ]; do
+    case $1 in
+        -h | --help)
+            usage
+            exit 0
+            ;;
+        -d | --device | -i | --inventory | -n | --id)
+            [ $# -ge 2 ] || fail "$1 needs a value; see --help"
+
+            case $1 in
+                -d | --device) device=$2 ;;
+                -i | --inventory) inventory=$2 ;;
+                *) device_id=$2 ;;
+            esac
+
+            shift 2
+            ;;
+        *) fail "unknown argument $1; see --help" ;;
+    esac
+done
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+image=$repo/build/tmp/deploy/images/raspberrypi3-64/$IMAGE_NAME
+
+[ -f "$image" ] || fail "no image at $image; build it with kas-container build kas/hop.yml"
+command -v openssl >/dev/null || fail "openssl is needed to generate keys"
+
+if [ -z "$device" ]; then
+    need_terminal --device
+    cards=()
+    labels=()
+
+    while read -r candidate; do
+        if [ -z "$(card_problem "$candidate")" ]; then
+            cards+=("$candidate")
+            labels+=("$candidate  $(lsblk -dno SIZE,MODEL "$candidate" | tr -s ' ')")
+        fi
+    done < <(lsblk -dnpo NAME)
+
+    [ ${#cards[@]} -gt 0 ] || fail "no SD card found; insert one or give --device"
+
+    echo "Which card should be written?"
+    PS3="Card: "
+
+    select label in "${labels[@]}"; do
+        if [ -n "$label" ]; then
+            device=${cards[REPLY - 1]}
+            break
+        fi
+    done
+
+    [ -n "$device" ] || fail "no card chosen"
+fi
+
+problem=$(card_problem "$device")
+[ -z "$problem" ] || fail "$device $problem; refusing to overwrite it"
+
+if [ -z "$inventory" ]; then
+    need_terminal --inventory
+    read -r -e -p "Inventory file (created if missing): " inventory
+    [ -n "$inventory" ] || fail "no inventory file given"
+    # read -e completes paths but does not expand a leading tilde.
+    inventory=${inventory/#\~/$HOME}
+fi
+
+if [ -e "$inventory" ] && [ "$(head -n 1 "$inventory" | tr -d '\r')" != "$INVENTORY_HEADER" ]; then
+    fail "$inventory does not start with $INVENTORY_HEADER"
+fi
+
+# Offer the listed devices, so a card can be rewritten for a device the inventory already knows.
+if [ -z "$device_id" ] && [ -t 0 ] && [ -e "$inventory" ]; then
+    mapfile -t listed_ids < <(tail -n +2 "$inventory" | cut -d, -f1 | tr -d '\r' | grep -v '^$')
+
+    if [ ${#listed_ids[@]} -gt 0 ]; then
+        echo "Which device is this card for?"
+        PS3="Device: "
+
+        select choice in "A new device" "${listed_ids[@]}"; do
+            if [ -n "$choice" ]; then
+                break
+            fi
+        done
+
+        [ -n "$choice" ] || fail "no device chosen"
+
+        if [ "$REPLY" != 1 ]; then
+            device_id=$choice
+        fi
+    fi
+fi
+
+if [ -n "$device_id" ] && ! [[ $device_id =~ ^[0-9A-F]{8}$ ]]; then
+    fail "a device ID is eight digits from 0-9 and A-F"
+fi
+
+# Reuse the key of a listed device. Otherwise pick an ID that the inventory does not list yet.
+psk=
+listed=false
+
+if [ -n "$device_id" ] && [ -e "$inventory" ]; then
+    psk=$(awk -F, -v id="$device_id" 'NR > 1 && $1 == id { sub(/\r$/, "", $2); print $2; exit }' \
+        "$inventory")
+
+    if [ -n "$psk" ]; then
+        listed=true
+    fi
+fi
+
+if [ -z "$device_id" ]; then
+    while :; do
+        device_id=$(openssl rand -hex 4 | tr a-f A-F)
+
+        if ! [ -e "$inventory" ] || ! grep -q "^$device_id," "$inventory"; then
+            break
+        fi
+    done
+fi
+
+if [ -z "$psk" ]; then
+    psk=$(openssl rand -hex 32)
+fi
+
+[[ $psk =~ ^[0-9a-fA-F]{64}$ ]] || fail "the key for $device_id in $inventory is not 64 hex digits"
+
+echo "This erases everything on the card:"
+lsblk -o NAME,SIZE,MODEL,TRAN,MOUNTPOINTS "$device"
+echo
+read -r -p "Type $device to write $IMAGE_NAME to it: " answer
+[ "$answer" = "$device" ] || fail "not confirmed; the card is unchanged"
+
+# A desktop mounts a card's partitions on its own. Unmount them before writing and once more after
+# the new partitions appear.
+unmount_partitions() {
+    lsblk -lnpo NAME,MOUNTPOINTS "$device" | awk 'NF > 1 { print $1 }' | sort -u |
+        while read -r partition; do
+            sudo umount "$partition"
+        done
+}
+
+unmount_partitions
+bzcat "$image" | sudo dd of="$device" bs=4M conv=fsync status=progress
+sudo blockdev --rereadpt "$device"
+udevadm settle
+
+root=$(lsblk -lnpo NAME,LABEL "$device" | awk '$2 == "root" { print $1 }')
+[ -n "$root" ] || fail "the card has no partition labeled root after writing"
+
+mount_point=$(mktemp -d)
+
+cleanup() {
+    if mountpoint -q "$mount_point"; then
+        sudo umount "$mount_point"
+    fi
+
+    rmdir "$mount_point"
+}
+
+trap cleanup EXIT
+
+unmount_partitions
+sudo mount "$root" "$mount_point"
+
+# hopd runs as root and reads both files from /etc/hop. Only root may read the key. printf is a
+# shell builtin, so the key never shows up in a process list.
+sudo install -d -m 0700 -o root -g root "$mount_point/etc/hop"
+printf '%s\n' "$device_id" | sudo install -m 0644 -o root -g root /dev/stdin \
+    "$mount_point/etc/hop/device-id"
+printf '%s\n' "$psk" | sudo install -m 0600 -o root -g root /dev/stdin \
+    "$mount_point/etc/hop/psk"
+
+sudo umount "$mount_point"
+sync
+
+# Record the pair only once the card holds it.
+if ! $listed; then
+    if ! [ -e "$inventory" ]; then
+        (umask 077 && echo "$INVENTORY_HEADER" >"$inventory")
+    fi
+
+    echo "$device_id,$psk" >>"$inventory"
+fi
+
+echo "Done: the card is device $device_id, and $inventory lists its key. You can remove the card."
