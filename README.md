@@ -47,7 +47,31 @@ device, add the debug overlay:
 .local/bin/kas-container build kas/hop.yml:kas/debug.yml
 ```
 
-This image lets root log in without a password, on the console and over SSH. Never ship it. Both
+Use this image only on an isolated test device. For headless access, flash with
+one public key. The script checks the key before erasing the card and installs it
+for root and tester on the card. The private key stays on your laptop.
+
+```sh
+scripts/flash-sd --ssh-key ~/.ssh/id_ed25519.pub
+```
+
+Connect Ethernet to a network with DHCP, boot the board and find its address in the
+router's lease list. Run `ssh -i ~/.ssh/id_ed25519 root@<device-ip>` on the laptop.
+Dropbear rejects empty passwords. For an unprivileged session use
+`ssh -i ~/.ssh/id_ed25519 tester@<device-ip>`. The local root console
+has a blank password until you set one with `passwd`.
+
+The debug image includes Valgrind and debug symbols for hopd. To check the daemon on
+an unconfigured device, run these commands as root and trigger provisioning from the
+configurator while Valgrind is running.
+
+```sh
+systemctl stop hopd
+valgrind --leak-check=full /usr/bin/hopd
+systemctl start hopd
+```
+
+Never ship the debug image. Both
 images are written to the same file name, so rebuild without the overlay before flashing a card
 for real use.
 
@@ -57,7 +81,7 @@ Every card gets the same image, so the image holds no device ID and no key.
 [scripts/flash-sd](scripts/flash-sd) gives each card its own:
 
 ```sh
-scripts/flash-sd
+scripts/flash-sd  # For debug images, add --ssh-key as shown above.
 ```
 
 The script asks which card to write, which inventory file to use and whether the card is for a

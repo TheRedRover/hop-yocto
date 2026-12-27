@@ -4,6 +4,9 @@ header:
 
 local_conf_header:
   debug: |
-    # Log in as root without a password, locally and over SSH. Never for a product image.
-    EXTRA_IMAGE_FEATURES += "allow-empty-password empty-root-password allow-root-login \
-        ssh-server-dropbear"
+    # Allow a blank root password only on the local console.
+    EXTRA_IMAGE_FEATURES += "empty-root-password allow-root-login ssh-server-dropbear"
+    CORE_IMAGE_EXTRA_INSTALL:append:pn-hop-image = " valgrind hopd-dbg"
+    IMAGE_CLASSES:append:pn-hop-image = " extrausers"
+    # Set a per-device password with 'passwd tester' on first login as root.
+    EXTRA_USERS_PARAMS:pn-hop-image = "useradd -m -s /bin/sh tester;"
