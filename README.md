@@ -152,6 +152,9 @@ Choices that are not obvious from the recipes:
 - **BlueZ 5.72.** The kernel checks the exact size of the extended advertising data command.
   The [BlueZ backport](https://github.com/bluez/bluez/commit/2a6968b40378dca5650e18e03ad0407738c47be5)
   removes eight extra bytes that would cause the kernel to reject the advertisement.
+- **WPA2/WPA3 mode.** The Pi's `brcmfmac` driver can signal SAE support through a separate
+  feature flag. The [wpa_supplicant patch](https://lists.infradead.org/pipermail/hostap/2026-July/045329.html)
+  reports this capability over D-Bus so NetworkManager can offer SAE alongside WPA-PSK.
 - **Explicit distro features.** Poky's defaults would also build sound, NFC, 3G, NFS, zeroconf,
   graphics and package tests. [kas/hop.yml](kas/hop.yml) lists only what a headless Bluetooth
   and Wi-Fi device needs. GObject introspection data stays, because NetworkManager's recipe uses
@@ -173,6 +176,7 @@ Choices that are not obvious from the recipes:
 | `meta-hop/recipes-core/hop-debug-logging/` | Journal limits and debug logging for `hopd` |
 | `meta-hop/recipes-core/images/hop-image.bb` | The image |
 | `meta-hop/recipes-connectivity/bluez5/` | Extended advertising fix for BlueZ 5.72 |
+| `meta-hop/recipes-connectivity/wpa-supplicant/` | SAE capability reporting for wpa_supplicant 2.10 |
 | `meta-hop/recipes-connectivity/hop/hopd_git.bb` | `hopd` from a pinned revision of hop |
 | `meta-hop/recipes-devtools/python/python3-zcbor_0.9.3.bb` | The code generator hop uses for its message codec at build time |
 | `scripts/flash-sd` | Writes and provisions an SD card |
