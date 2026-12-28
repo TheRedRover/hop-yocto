@@ -6,7 +6,9 @@ local_conf_header:
   debug: |
     # Allow a blank root password only on the local console.
     EXTRA_IMAGE_FEATURES += "empty-root-password allow-root-login ssh-server-dropbear"
-    CORE_IMAGE_EXTRA_INSTALL:append:pn-hop-image = " valgrind hopd-dbg"
+    # Keep the journal on the SD card for offline diagnosis.
+    VOLATILE_LOG_DIR = "no"
+    CORE_IMAGE_EXTRA_INSTALL:append:pn-hop-image = " valgrind hopd-dbg hop-debug-logging"
     IMAGE_CLASSES:append:pn-hop-image = " extrausers"
     # Set a per-device password with 'passwd tester' on first login as root.
     EXTRA_USERS_PARAMS:pn-hop-image = "useradd -m -s /bin/sh tester;"

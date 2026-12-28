@@ -40,8 +40,8 @@ For BitBake commands, open a shell in the same environment with
 
 ### Development image
 
-The product image has no SSH server and a locked root account. To look at logs on a test
-device, add the debug overlay:
+The product image has no SSH server and a locked root account. To build a development
+image with SSH access, add the debug overlay:
 
 ```sh
 .local/bin/kas-container build kas/hop.yml:kas/debug.yml
@@ -61,7 +61,8 @@ Dropbear rejects empty passwords. For an unprivileged session use
 `ssh -i ~/.ssh/id_ed25519 tester@<device-ip>`. The local root console
 has a blank password until you set one with `passwd`.
 
-The debug image includes Valgrind and debug symbols for hopd. To check the daemon on
+The debug image keeps the system journal across reboots and enables debug logging for
+`hopd`. It also includes Valgrind and debug symbols for `hopd`. To check the daemon on
 an unconfigured device, run these commands as root and trigger provisioning from the
 configurator while Valgrind is running.
 
@@ -162,7 +163,8 @@ Choices that are not obvious from the recipes:
 | Path | Purpose |
 | --- | --- |
 | `kas/hop.yml` | Machine, distribution settings and pinned revisions of the upstream layers |
-| `kas/debug.yml` | Overlay for a development image with root login over SSH |
+| `kas/debug.yml` | Development overlay with SSH, Valgrind and persistent logs |
+| `meta-hop/recipes-core/hop-debug-logging/` | Journal limits and debug logging for `hopd` |
 | `meta-hop/recipes-core/images/hop-image.bb` | The image |
 | `meta-hop/recipes-connectivity/hop/hopd_git.bb` | `hopd` from a pinned revision of hop |
 | `meta-hop/recipes-devtools/python/python3-zcbor_0.9.3.bb` | The code generator hop uses for its message codec at build time |
