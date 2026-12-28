@@ -146,6 +146,12 @@ and wpa_supplicant with WPA3 (SAE). Its root file system takes about 175 MB.
 
 Choices that are not obvious from the recipes:
 
+- **Raspberry Pi kernel 6.12.** The pinned layer defaults to 6.6. The 6.12 recipe includes
+  the [brcmfmac fix for WPA3 external SAE](https://github.com/raspberrypi/linux/commit/197d26dc4ddc0756c4b5b5bc10dbea355073db4b).
+  The image also provides the signed Wi-Fi regulatory database for `cfg80211`.
+- **BlueZ 5.72.** The kernel checks the exact size of the extended advertising data command.
+  The [BlueZ backport](https://github.com/bluez/bluez/commit/2a6968b40378dca5650e18e03ad0407738c47be5)
+  removes eight extra bytes that would cause the kernel to reject the advertisement.
 - **Explicit distro features.** Poky's defaults would also build sound, NFC, 3G, NFS, zeroconf,
   graphics and package tests. [kas/hop.yml](kas/hop.yml) lists only what a headless Bluetooth
   and Wi-Fi device needs. GObject introspection data stays, because NetworkManager's recipe uses
@@ -166,6 +172,7 @@ Choices that are not obvious from the recipes:
 | `kas/debug.yml` | Development overlay with SSH, Valgrind and persistent logs |
 | `meta-hop/recipes-core/hop-debug-logging/` | Journal limits and debug logging for `hopd` |
 | `meta-hop/recipes-core/images/hop-image.bb` | The image |
+| `meta-hop/recipes-connectivity/bluez5/` | Extended advertising fix for BlueZ 5.72 |
 | `meta-hop/recipes-connectivity/hop/hopd_git.bb` | `hopd` from a pinned revision of hop |
 | `meta-hop/recipes-devtools/python/python3-zcbor_0.9.3.bb` | The code generator hop uses for its message codec at build time |
 | `scripts/flash-sd` | Writes and provisions an SD card |

@@ -1,0 +1,22 @@
+From: Luiz Augusto von Dentz <luiz.von.dentz@intel.com>
+Subject: [PATCH] advertising: Fix sending extra bytes with MGMT_OP_ADD_EXT_ADV_DATA
+
+Use the three-byte extended data header when calculating the command
+length. The legacy advertising header adds eight bytes and kernels
+that check the exact length reject the command with Invalid Parameters.
+
+Upstream-Status: Backport [https://github.com/bluez/bluez/commit/2a6968b40378dca5650e18e03ad0407738c47be5]
+Signed-off-by: Luiz Augusto von Dentz <luiz.von.dentz@intel.com>
+---
+--- a/src/advertising.c
++++ b/src/advertising.c
+@@ -1364,8 +1364,7 @@
+ 		}
+ 	}
+ 
+-	param_len = sizeof(struct mgmt_cp_add_advertising) + adv_data_len +
+-							scan_rsp_len;
++	param_len = sizeof(*cp) + adv_data_len + scan_rsp_len;
+ 
+ 	cp = malloc0(param_len);
+ 	if (!cp) {

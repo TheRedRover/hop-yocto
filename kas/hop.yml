@@ -37,6 +37,8 @@ local_conf_header:
   hop: |
     # hopd runs as a systemd service and relies on its restart policy.
     INIT_MANAGER = "systemd"
+    # This branch includes the brcmfmac external SAE fix for the Pi 3 B+.
+    PREFERRED_VERSION_linux-raspberrypi = "6.12.%"
     # The Wi-Fi firmware of the Raspberry Pi 3 Model B+ ships under this license flag.
     LICENSE_FLAGS_ACCEPTED += "synaptics-killswitch"
     # NetworkManager is the only network manager; systemd-networkd would also take eth0.

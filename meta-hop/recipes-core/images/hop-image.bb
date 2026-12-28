@@ -9,6 +9,7 @@ inherit core-image
 IMAGE_INSTALL = "\
     packagegroup-core-boot \
     ${MACHINE_EXTRA_RRECOMMENDS} \
+    wireless-regdb-static \
     hopd \
     ${CORE_IMAGE_EXTRA_INSTALL} \
 "
