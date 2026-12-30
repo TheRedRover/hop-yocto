@@ -6,7 +6,7 @@ LICENSE = "MIT"
 LIC_FILES_CHKSUM = "file://LICENSE;md5=46318291f2f526e154b4d8d29fd7ff3e"
 
 SRC_URI = "git://github.com/TheRedRover/hop.git;protocol=https;branch=main"
-SRCREV = "f8df3df3116498c2d2831f489f27083f04b50d15"
+SRCREV = "691a0365ea1029eb1c3dbddd18732aab9f62cce7"
 PV = "0.1+git"
 
 S = "${WORKDIR}/git"
